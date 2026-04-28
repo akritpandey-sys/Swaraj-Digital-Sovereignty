@@ -1,0 +1,169 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    
+    // Hardcoded Admin for Bootstrap
+    function isSystemAdmin() { 
+      return isSignedIn() && request.auth.token.email == 'shivashp77059@gmail.com';
+    }
+
+    // Role check from DB (Admin check)
+    function hasRole(role) {
+      return isSignedIn() && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
+    }
+
+    function isAdmin() { return isSystemAdmin() || hasRole('admin'); }
+
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    // --- Users ---
+    match /users/{userId} {
+      function isValidUser(data) {
+        return data.uid == request.auth.uid &&
+               data.email is string && data.email.size() <= 320 &&
+               data.role in ['client', 'worker', 'admin'] &&
+               data.name is string && data.name.size() <= 200 &&
+               data.createdAt is string;
+      }
+
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+      
+      allow create: if isOwner(userId) && isValidUser(incoming()) && 
+                       (incoming().role != 'admin' || isSystemAdmin());
+
+      allow update: if isOwner(userId) && (
+        (incoming().diff(existing()).affectedKeys().hasOnly([
+           'name', 'skills', 'interests', 'experience', 'about', 'age', 'profilePic', 
+           'headline', 'tagline', 'linkedinUrl', 'activeMissions', 'reputation'
+        ]) && incoming().role == existing().role) ||
+        isAdmin()
+      );
+    }
+
+    // --- Posts ---
+    match /posts/{postId} {
+      function isValidPost(data) {
+        return data.userId == request.auth.uid &&
+               data.authorName is string && data.authorName.size() <= 200 &&
+               data.type in ['Insight', 'Media', 'Action', 'Knowledge', 'Opportunity'] &&
+               data.caption is string && data.caption.size() <= 10000 &&
+               data.visibility in ['Public', 'Private'] &&
+               data.status in ['Published', 'Draft', 'Archived'] &&
+               data.createdAt is string;
+      }
+
+      allow read, list: if isSignedIn();
+      
+      allow create: if isVerified() && isValidPost(incoming());
+      
+      allow update: if isSignedIn() && (
+        (incoming().diff(existing()).affectedKeys().hasOnly(['likes', 'views'])) ||
+        (existing().userId == request.auth.uid && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'title', 'hashtags', 'category', 'status', 'visibility', 'mediaUrl', 'mediaType', 'actionType', 'ctaLabel', 'ctaLink', 'knowledgeData', 'opportunityData'])) ||
+        isAdmin()
+      );
+
+      allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // --- Projects ---
+    match /projects/{projectId} {
+      function isValidProject(data) {
+        return data.clientId == request.auth.uid &&
+               data.title is string && data.title.size() <= 200 &&
+               data.description is string && data.description.size() <= 5000 &&
+               data.budget is number && data.deadline is number &&
+               data.status in ['Pending', 'In Progress', 'Completed'] &&
+               data.adminStatus in ['Submitted', 'Accepted', 'Rejected'];
+      }
+
+      allow get, list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.clientId == request.auth.uid || 
+        resource.data.adminStatus == 'Accepted' || 
+        resource.data.assignedTo == request.auth.uid
+      );
+
+      allow create: if isVerified() && isValidProject(incoming()) && 
+                       incoming().status == 'Pending' && 
+                       incoming().adminStatus == 'Submitted';
+
+      allow update: if isVerified() && (
+        (existing().clientId == request.auth.uid && 
+         existing().adminStatus == 'Submitted' &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'budget', 'deadline', 'type'])) ||
+        (isAdmin() && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['adminStatus', 'status', 'assignedTo', 'paymentStatus', 'id', 'clientId', 'createdAt', 'description', 'title', 'budget', 'deadline', 'type'])) // Loosened for admin
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // --- Jobs ---
+    match /jobs/{jobId} {
+      allow read, list: if isSignedIn();
+      allow create, update, delete: if isVerified() && isAdmin();
+    }
+
+    // --- Applications ---
+    match /applications/{applicationId} {
+      function isValidApplication(data) {
+        return data.applicantId == request.auth.uid &&
+               data.targetId is string &&
+               data.targetType in ['job', 'project'] &&
+               data.status == 'Pending' &&
+               data.appliedAt is string;
+      }
+
+      allow get, list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.applicantId == request.auth.uid || 
+        (resource.data.targetType == 'project' && get(/databases/$(database)/documents/projects/$(resource.data.targetId)).data.clientId == request.auth.uid)
+      );
+
+      allow create: if isVerified() && isValidApplication(incoming());
+
+      allow update: if isVerified() && (
+        isAdmin() ||
+        (existing().targetType == 'project' && 
+         get(/databases/$(database)/documents/projects/$(existing().targetId)).data.clientId == request.auth.uid &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+      );
+
+      allow delete: if isVerified() && (existing().applicantId == request.auth.uid || isAdmin());
+    }
+
+    // --- Notifications ---
+    match /notifications/{notificationId} {
+      allow get, list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn();
+      allow update, delete: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+    }
+
+    // --- Comments ---
+    match /comments/{commentId} {
+      function isValidComment(data) {
+        return data.userId == request.auth.uid &&
+               data.postId is string &&
+               data.text is string && data.text.size() <= 1000 &&
+               data.createdAt is string;
+      }
+      
+      allow read, list: if isSignedIn();
+      allow create: if isVerified() && isValidComment(incoming());
+      allow update, delete: if isVerified() && (isAdmin() || existing().userId == request.auth.uid);
+    }
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the platform (Client, Worker, or Admin).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["client", "worker", "admin"] },
+        "name": { "type": "string" },
+        "skills": { "type": "array", "items": { "type": "string" } },
+        "interests": { "type": "array", "items": { "type": "string" } },
+        "experience": { "type": "string" },
+        "age": { "type": "number" },
+        "profilePic": { "type": "string" },
+        "headline": { "type": "string" },
+        "tagline": { "type": "string" },
+        "linkedinUrl": { "type": "string" },
+        "activeMissions": { "type": "array", "items": { "type": "object" } },
+        "reputation": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "A high-detail social emission (blog post).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "type": { "type": "string", "enum": ["Insight", "Media", "Action", "Knowledge", "Opportunity"] },
+        "title": { "type": "string" },
+        "caption": { "type": "string" },
+        "hashtags": { "type": "array", "items": { "type": "string" } },
+        "category": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "visibility": { "type": "string", "enum": ["Public", "Private"] },
+        "status": { "type": "string", "enum": ["Published", "Draft", "Archived"] },
+        "actionType": { "type": "string", "enum": ["Hiring", "Collaboration", "Launch"] },
+        "ctaLabel": { "type": "string" },
+        "ctaLink": { "type": "string" },
+        "knowledgeData": { "type": "object" },
+        "opportunityData": { "type": "object" },
+        "mediaUrl": { "type": "string" },
+        "mediaType": { "type": "string", "enum": ["image", "video", "file"] },
+        "likes": { "type": "array", "items": { "type": "string" } },
+        "views": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "authorName", "type", "caption", "visibility", "status", "createdAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "A project submitted by a client.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "budget": { "type": "number" },
+        "deadline": { "type": "number", "description": "Days" },
+        "type": { "type": "string" },
+        "clientId": { "type": "string" },
+        "status": { "type": "string", "enum": ["Pending", "In Progress", "Completed"] },
+        "adminStatus": { "type": "string", "enum": ["Submitted", "Accepted", "Rejected"] },
+        "assignedTo": { "type": "string", "description": "Team member ID" },
+        "paymentStatus": { "type": "string", "enum": ["Unpaid", "Paid"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "budget", "deadline", "type", "clientId", "status", "adminStatus"]
+    },
+    "Job": {
+      "title": "Job",
+      "description": "A job opening created by the admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "skillsRequired": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string" }
+      },
+      "required": ["title", "description", "category", "skillsRequired"]
+    },
+    "Application": {
+      "title": "Application",
+      "description": "A worker applying for a job.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "jobId": { "type": "string" },
+        "workerId": { "type": "string" },
+        "status": { "type": "string", "enum": ["Pending", "Reviewed", "Accepted", "Rejected"] },
+        "appliedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["jobId", "workerId", "status", "appliedAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "A response to a signal emission.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "postId": { "type": "string" },
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "userId", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "User", "description": "User profiles" },
+    "/projects/{projectId}": { "schema": "Project", "description": "Client projects" },
+    "/jobs/{jobId}": { "schema": "Job", "description": "Job listings" },
+    "/applications/{applicationId}": { "schema": "Application", "description": "Job applications" },
+    "/posts/{postId}": { "schema": "Post", "description": "Social signals and emissions" },
+    "/comments/{commentId}": { "schema": "Comment", "description": "Post comments" }
+  }
+}

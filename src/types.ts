@@ -129,6 +129,8 @@ export interface Project {
   paymentStatus: 'Unpaid' | 'Paid';
   createdAt: string;
   skillsRequired?: string[];
+  maxParticipants?: number;
+  projectImage?: string;
   milestones?: {
     id: string;
     description: string;
@@ -141,6 +143,12 @@ export interface Project {
   }[];
 }
 
+export interface ScreeningQuestion {
+  id: string;
+  question: string;
+  type: 'text' | 'rating';
+}
+
 export interface Job {
   id: string;
   title: string;
@@ -149,8 +157,10 @@ export interface Job {
   skillsRequired: string[];
   createdAt: string;
   createdBy: string;
-  budget?: string;
-  location?: string;
+  salary?: string;
+  deadline?: string;
+  openings?: number;
+  screeningQuestions?: ScreeningQuestion[];
 }
 
 export interface Application {
@@ -158,9 +168,29 @@ export interface Application {
   targetId: string; // jobId or projectId
   targetType: 'job' | 'project';
   applicantId: string;
-  status: 'Pending' | 'Reviewed' | 'Accepted' | 'Rejected';
+  status: 'Pending' | 'Reviewed' | 'Accepted' | 'Rejected' | 'Interview Scheduled';
   appliedAt: string;
+  answers?: Record<string, string | number>;
+  resume?: string;
+  portfolio?: string;
   clientNotificationSent?: boolean;
+  interview?: {
+    date: string;
+    time: string;
+    link: string;
+    status: 'Proposed' | 'Accepted' | 'Declined';
+  };
+}
+
+export interface Submission {
+  id: string;
+  projectId: string;
+  userId: string;
+  files: { name: string; url: string; type: string }[];
+  links: { name: string; url: string }[];
+  message: string;
+  status: 'Pending' | 'Approved' | 'Revision Requested';
+  submittedAt: string;
 }
 
 export interface AppNotification {

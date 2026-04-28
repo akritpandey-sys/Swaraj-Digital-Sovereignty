@@ -68,7 +68,10 @@
         "adminStatus": { "type": "string", "enum": ["Submitted", "Accepted", "Rejected"] },
         "assignedTo": { "type": "string", "description": "Team member ID" },
         "paymentStatus": { "type": "string", "enum": ["Unpaid", "Paid"] },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time" },
+        "maxParticipants": { "type": "number" },
+        "projectImage": { "type": "string" },
+        "skillsRequired": { "type": "array", "items": { "type": "string" } }
       },
       "required": ["title", "description", "budget", "deadline", "type", "clientId", "status", "adminStatus"]
     },
@@ -83,7 +86,11 @@
         "category": { "type": "string" },
         "skillsRequired": { "type": "array", "items": { "type": "string" } },
         "createdAt": { "type": "string", "format": "date-time" },
-        "createdBy": { "type": "string" }
+        "createdBy": { "type": "string" },
+        "salary": { "type": "string" },
+        "deadline": { "type": "string" },
+        "openings": { "type": "number" },
+        "screeningQuestions": { "type": "array", "items": { "type": "object" } }
       },
       "required": ["title", "description", "category", "skillsRequired"]
     },
@@ -93,12 +100,31 @@
       "type": "object",
       "properties": {
         "id": { "type": "string" },
-        "jobId": { "type": "string" },
-        "workerId": { "type": "string" },
-        "status": { "type": "string", "enum": ["Pending", "Reviewed", "Accepted", "Rejected"] },
-        "appliedAt": { "type": "string", "format": "date-time" }
+        "targetId": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["job", "project"] },
+        "applicantId": { "type": "string" },
+        "status": { "type": "string", "enum": ["Pending", "Reviewed", "Accepted", "Rejected", "Interview Scheduled"] },
+        "appliedAt": { "type": "string", "format": "date-time" },
+        "answers": { "type": "object" },
+        "interview": { "type": "object" }
       },
-      "required": ["jobId", "workerId", "status", "appliedAt"]
+      "required": ["targetId", "applicantId", "status", "appliedAt"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Project work submitted by a worker.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "projectId": { "type": "string" },
+        "userId": { "type": "string" },
+        "files": { "type": "array", "items": { "type": "object" } },
+        "links": { "type": "array", "items": { "type": "object" } },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Revision Requested"] },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "userId", "status", "submittedAt"]
     },
     "Comment": {
       "title": "Comment",
@@ -121,6 +147,7 @@
     "/jobs/{jobId}": { "schema": "Job", "description": "Job listings" },
     "/applications/{applicationId}": { "schema": "Application", "description": "Job applications" },
     "/posts/{postId}": { "schema": "Post", "description": "Social signals and emissions" },
-    "/comments/{commentId}": { "schema": "Comment", "description": "Post comments" }
+    "/comments/{commentId}": { "schema": "Comment", "description": "Post comments" },
+    "/submissions/{submissionId}": { "schema": "Submission", "description": "Project submissions" }
   }
 }

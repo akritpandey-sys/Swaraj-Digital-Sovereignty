@@ -5,17 +5,16 @@ import {
   ExternalLink, Filter, Globe, FileText, CheckCircle2, Clock, 
   Check, ChevronRight, Shield, Activity, X, Mail, 
   Image as ImageIcon, GraduationCap, Edit3, Grid, 
-  List as ListIcon, Linkedin 
+  List as ListIcon, Linkedin, Calendar, Send, Link as LinkIcon, Upload
 } from 'lucide-react';
-import { collection, query, where, getDocs, doc, setDoc, onSnapshot, getDoc, addDoc, orderBy } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, setDoc, onSnapshot, getDoc, addDoc, orderBy, updateDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../services/firebase';
-import { Job, UserProfile, Application, Project, Post } from '../types';
+import { Job, UserProfile, Application, Project, Post, ScreeningQuestion, Submission } from '../types';
 import { cn } from '../lib/utils';
 import SocialFeed from './SocialFeed';
 import DigitalIdentityHub from './DigitalIdentityHub';
 import Discover from './Discover';
 import Channels from './Channels';
-import MissionControl from './MissionControl';
 import AIAssistantScreen from './AIAssistantScreen';
 import PostCreationModal from './PostCreationModal';
 
@@ -27,8 +26,10 @@ export default function WorkerDashboard({ profile, activeTab, setActiveTab }: {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
+  const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [loading, setLoading] = useState(true);
   const [showPostModal, setShowPostModal] = useState(false);
+  const [applyingTo, setApplyingTo] = useState<{ type: 'job' | 'project', data: Job | Project } | null>(null);
 
   useEffect(() => {
     if (activeTab === 'emit') {
@@ -51,7 +52,11 @@ export default function WorkerDashboard({ profile, activeTab, setActiveTab }: {
       setLoading(false);
     }, (err) => handleFirestoreError(err, OperationType.LIST, 'applications'));
 
-    return () => { unsubJobs(); unsubProjects(); unsubApps(); };
+    const unsubSubmissions = onSnapshot(query(collection(db, 'submissions'), where('userId', '==', profile.uid)), (s) => {
+      setSubmissions(s.docs.map(d => ({ id: d.id, ...d.data() } as Submission)));
+    }, (err) => handleFirestoreError(err, OperationType.LIST, 'submissions'));
+
+    return () => { unsubJobs(); unsubProjects(); unsubApps(); unsubSubmissions(); };
   }, [profile.uid]);
 
   const recommendedJobs = jobs.filter(j => 
@@ -87,8 +92,24 @@ export default function WorkerDashboard({ profile, activeTab, setActiveTab }: {
 
         {activeTab === 'missions' && (
           <motion.div key="missions" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-16">
-             <MissionControl profile={profile} />
-             
+             {/* Identity Progress Header */}
+             <div className="flex flex-col md:flex-row md:items-center justify-between gap-8 mb-16">
+                <div className="space-y-2">
+                    <h2 className="text-4xl font-black uppercase tracking-tighter">Sector Horizon</h2>
+                    <p className="text-[10px] text-white/40 uppercase font-black tracking-[0.4em]">Operations &bull; Marketplace &bull; Syncs</p>
+                </div>
+                <div className="flex gap-4">
+                    <div className="glass px-10 py-6 rounded-3xl border-white/5 flex flex-col items-center">
+                        <span className="text-[10px] uppercase font-black text-white/20 tracking-widest mb-1">Engagements</span>
+                        <span className="text-3xl font-mono font-black">{applications.length}</span>
+                    </div>
+                    <div className="glass px-10 py-6 rounded-3xl border-white/5 flex flex-col items-center">
+                        <span className="text-[10px] uppercase font-black text-white/20 tracking-widest mb-1">Reputation</span>
+                        <span className="text-3xl font-mono font-black text-brand-neon">{profile.reputation?.executionScore || 0}</span>
+                    </div>
+                </div>
+             </div>
+
              {/* Recommended Section */}
              {recommendedJobs.length > 0 && (
                <section className="space-y-8">
@@ -96,11 +117,18 @@ export default function WorkerDashboard({ profile, activeTab, setActiveTab }: {
                    <div className="w-12 h-12 bg-brand-neon/10 rounded-2xl flex items-center justify-center text-brand-neon border border-brand-neon/20 shadow-2xl">
                      <Star size={24} fill="currentColor" />
                    </div>
-                   <h3 className="text-3xl font-black tracking-tighter uppercase">Sync Recommended</h3>
+                   <h3 className="text-3xl font-black tracking-tighter uppercase font-mono">NEURAL RECOMMS</h3>
                  </div>
                  <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
                    {recommendedJobs.map(job => (
-                     <JobCard key={job.id} job={job} recommended workerId={profile.uid} isApplied={applications.some(a => a.targetId === job.id)} />
+                     <JobCard 
+                       key={job.id} 
+                       job={job} 
+                       recommended 
+                       workerId={profile.uid} 
+                       isApplied={applications.some(a => a.targetId === job.id)}
+                       onApply={() => setApplyingTo({ type: 'job', data: job })}
+                     />
                    ))}
                  </div>
                </section>
@@ -112,11 +140,17 @@ export default function WorkerDashboard({ profile, activeTab, setActiveTab }: {
                    <div className="w-12 h-12 bg-brand-purple/10 rounded-2xl flex items-center justify-center text-brand-purple border border-brand-purple/20 shadow-2xl">
                       <Briefcase size={24} />
                    </div>
-                   <h3 className="text-3xl font-black tracking-tighter uppercase">Project Marketplace</h3>
+                   <h3 className="text-3xl font-black tracking-tighter uppercase font-mono">MISSION HUB</h3>
                 </div>
                 <div className="grid md:grid-cols-2 gap-8">
-                   {projects.map(project => (
-                     <ProjectMarketCard key={project.id} project={project} workerId={profile.uid} isApplied={applications.some(a => a.targetId === project.id)} />
+                   {projects.filter(p => p.status === 'Pending').map(project => (
+                     <ProjectMarketCard 
+                        key={project.id} 
+                        project={project} 
+                        workerId={profile.uid} 
+                        isApplied={applications.some(a => a.targetId === project.id)}
+                        onApply={() => setApplyingTo({ type: 'project', data: project })}
+                     />
                    ))}
                 </div>
              </section>
@@ -127,11 +161,17 @@ export default function WorkerDashboard({ profile, activeTab, setActiveTab }: {
                    <div className="w-12 h-12 bg-white/5 rounded-2xl flex items-center justify-center text-white/20 border border-white/10 shadow-2xl">
                       <Clock size={24} />
                    </div>
-                   <h3 className="text-3xl font-black tracking-tighter uppercase">Operational History</h3>
+                   <h3 className="text-3xl font-black tracking-tighter uppercase font-mono">SYNC STATUS</h3>
                 </div>
                 <div className="grid gap-6">
                    {applications.map(app => (
-                     <ApplicationStatusCard key={app.id} app={app} jobs={jobs} projects={projects} />
+                     <ApplicationStatusCard 
+                        key={app.id} 
+                        app={app} 
+                        jobs={jobs} 
+                        projects={projects} 
+                        submissions={submissions.filter(s => s.projectId === app.targetId)}
+                     />
                    ))}
                    {applications.length === 0 && <p className="text-white/20 text-center py-12 italic font-mono uppercase tracking-widest text-[10px]">No active operations detected.</p>}
                 </div>
@@ -146,59 +186,144 @@ export default function WorkerDashboard({ profile, activeTab, setActiveTab }: {
         )}
       </AnimatePresence>
 
+      {applyingTo && (
+          <ApplyModal 
+            target={applyingTo.data} 
+            type={applyingTo.type} 
+            workerId={profile.uid} 
+            onClose={() => setApplyingTo(null)} 
+          />
+      )}
+
       {showPostModal && <PostCreationModal profile={profile} onClose={() => setShowPostModal(false)} />}
     </>
   );
 }
 
-function JobCard({ job, recommended, workerId, isApplied }: { 
-  job: Job; 
-  recommended?: boolean; 
-  workerId: string; 
-  isApplied?: boolean;
-  key?: string;
+function ApplyModal({ target, type, workerId, onClose }: { 
+    target: Job | Project; 
+    type: 'job' | 'project'; 
+    workerId: string;
+    onClose: () => void;
 }) {
-  const [applying, setApplying] = useState(false);
-  const handleApply = async () => {
-    if (isApplied) return;
-    setApplying(true);
-    try {
-      await addDoc(collection(db, 'applications'), {
-        targetId: job.id,
-        targetType: 'job',
-        applicantId: workerId,
-        status: 'Pending',
-        appliedAt: new Date().toISOString()
-      });
-    } finally {
-      setApplying(false);
-    }
-  };
+    const [answers, setAnswers] = useState<Record<string, string>>({});
+    const [submitting, setSubmitting] = useState(false);
+    const questions: ScreeningQuestion[] = (target as any).screeningQuestions || [];
 
+    const handleApply = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setSubmitting(true);
+        try {
+            await addDoc(collection(db, 'applications'), {
+                targetId: target.id,
+                targetType: type,
+                applicantId: workerId,
+                status: 'Pending',
+                answers: answers,
+                appliedAt: new Date().toISOString()
+            });
+            onClose();
+        } catch (err) { console.error(err); }
+        finally { setSubmitting(false); }
+    };
+
+    return (
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="fixed inset-0 z-[200] flex items-center justify-center p-6 bg-brand-bg/95 backdrop-blur-3xl overflow-y-auto">
+             <div className="absolute inset-0" onClick={onClose} />
+             <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} className="glass p-12 rounded-[4rem] w-full max-w-2xl border-white/20 relative my-auto">
+                <h3 className="text-4xl font-black mb-12 uppercase tracking-tighter leading-none">INITIALIZE SYNC: <span className="text-brand-neon">{target.title}</span></h3>
+                
+                <form onSubmit={handleApply} className="space-y-10">
+                    {questions.length > 0 ? (
+                        <div className="space-y-8">
+                            <h4 className="text-[10px] uppercase font-black text-white/20 tracking-widest border-b border-white/5 pb-4">Screening Protocols</h4>
+                            {questions.map((q) => (
+                                <div key={q.id} className="space-y-4">
+                                    <label className="text-sm font-black text-white/60 block">{q.question}</label>
+                                    {q.type === 'rating' ? (
+                                        <div className="flex gap-4">
+                                            {[1,2,3,4,5,6,7,8,9,10].map(val => (
+                                                <button 
+                                                  key={val}
+                                                  type="button"
+                                                  onClick={() => setAnswers({...answers, [q.id]: val.toString()})}
+                                                  className={cn(
+                                                      "w-10 h-10 rounded-xl border flex items-center justify-center text-[10px] font-black transition-all",
+                                                      answers[q.id] === val.toString() ? "bg-brand-neon text-black border-brand-neon" : "bg-white/5 border-white/10 text-white/40 hover:bg-white/10"
+                                                  )}
+                                                >
+                                                    {val}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <textarea 
+                                          required
+                                          rows={3}
+                                          value={answers[q.id] || ''}
+                                          onChange={e => setAnswers({...answers, [q.id]: e.target.value})}
+                                          className="w-full bg-white/5 border border-white/10 rounded-2xl p-5 text-sm font-medium outline-none focus:border-brand-neon transition-all resize-none"
+                                          placeholder="Enter protocol response..."
+                                        />
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="p-8 bg-brand-neon/5 border border-brand-neon/20 rounded-3xl">
+                            <p className="text-lg text-white/60 italic font-medium">"No specific screening protocols required for this mission. Confirm engagement to proceed."</p>
+                        </div>
+                    )}
+
+                    <div className="flex gap-6 pt-6">
+                        <button type="button" onClick={onClose} className="flex-1 py-6 bg-white/5 hover:bg-white/10 rounded-3xl text-[10px] font-black uppercase tracking-widest">Abort</button>
+                        <button disabled={submitting} type="submit" className="flex-1 py-6 bg-brand-neon text-black rounded-3xl text-[10px] font-black uppercase tracking-widest shadow-2xl">
+                            {submitting ? 'TRANSMITTING...' : 'CONFIRM SYNC'}
+                        </button>
+                    </div>
+                </form>
+             </motion.div>
+        </motion.div>
+    );
+}
+
+interface JobCardProps {
+  key?: any;
+  job: Job;
+  recommended?: boolean;
+  workerId: string;
+  isApplied?: boolean;
+  onApply: () => void;
+}
+
+function JobCard({ job, recommended, workerId, isApplied, onApply }: JobCardProps) {
   return (
     <div className={cn(
       "glass p-8 rounded-[3rem] group hover:border-white/20 transition-all border-white/5 flex flex-col",
       recommended && "bg-gradient-to-br from-brand-neon/5 to-transparent border-brand-neon/20 shadow-[0_0_50px_rgba(0,209,255,0.05)]"
     )}>
-      <div className="flex items-start justify-between mb-6">
-        <div className="p-4 bg-white/5 rounded-2xl group-hover:text-brand-neon group-hover:scale-110 transition-all">
+      <div className="flex items-start justify-between mb-8">
+        <div className="p-4 bg-white/5 rounded-2xl group-hover:text-brand-neon group-hover:scale-110 transition-all border border-white/10">
           <Zap size={28} />
         </div>
-        <div className="text-[10px] uppercase font-black tracking-widest text-white/20">{new Date(job.createdAt).toLocaleDateString()}</div>
+        <div className="text-right">
+            <span className="text-[10px] uppercase font-black tracking-widest text-white/20 block mb-1">{job.salary || 'Sync Ready'}</span>
+            <span className="text-[10px] text-brand-neon font-black">{job.openings} Openings</span>
+        </div>
       </div>
       
-      <h4 className="text-2xl font-black mb-3 tracking-tight">{job.title}</h4>
+      <h4 className="text-2xl font-black mb-3 tracking-tighter uppercase">{job.title}</h4>
       <p className="text-sm text-white/40 line-clamp-3 mb-8 font-medium leading-relaxed italic">"{job.description}"</p>
       
       <div className="flex flex-wrap gap-2 mb-8 mt-auto">
-        {(job.skillsRequired || ['General']).map(skill => (
+        {(job.skillsRequired || []).map(skill => (
           <span key={skill} className="text-[9px] font-black uppercase py-1.5 px-4 bg-white/5 rounded-[1rem] border border-white/10 group-hover:border-brand-neon/20 transition-colors">{skill}</span>
         ))}
       </div>
 
       <button 
-        onClick={handleApply}
-        disabled={isApplied || applying}
+        onClick={onApply}
+        disabled={isApplied}
         className={cn(
           "w-full py-5 rounded-[2rem] text-[10px] uppercase font-black tracking-[0.3em] transition-all flex items-center justify-center gap-3 shadow-xl",
           isApplied 
@@ -206,46 +331,30 @@ function JobCard({ job, recommended, workerId, isApplied }: {
             : "bg-white text-black hover:shadow-[0_0_30px_rgba(255,255,255,0.3)] active:scale-95"
         )}
       >
-        {isApplied ? <><Check size={16} /> Mission Engaged</> : applying ? 'TRANSMITTING...' : 'INITIATE SYNC'}
+        {isApplied ? <><Check size={16} /> Mission Engaged</> : 'INITIATE SYNC'}
       </button>
     </div>
   );
 }
 
-function ProjectMarketCard({ project, workerId, isApplied }: { 
-  project: Project; 
-  workerId: string; 
+interface ProjectMarketCardProps {
+  key?: any;
+  project: Project;
+  workerId: string;
   isApplied?: boolean;
-  key?: string;
-}) {
-  const [applying, setApplying] = useState(false);
-  const [showDetails, setShowDetails] = useState(false);
+  onApply: () => void;
+}
 
-  const handleApply = async () => {
-    if (isApplied) return;
-    setApplying(true);
-    try {
-      await addDoc(collection(db, 'applications'), {
-        targetId: project.id,
-        targetType: 'project',
-        applicantId: workerId,
-        status: 'Pending',
-        appliedAt: new Date().toISOString()
-      });
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setApplying(false);
-    }
-  };
+function ProjectMarketCard({ project, workerId, isApplied, onApply }: ProjectMarketCardProps) {
+  const [showDetails, setShowDetails] = useState(false);
 
   return (
     <div className="glass p-10 rounded-[4rem] border-white/5 hover:border-brand-purple/30 transition-all group bg-gradient-to-br from-brand-purple/5 to-transparent relative overflow-hidden">
        <div className="absolute top-0 right-0 w-40 h-40 bg-brand-purple/10 blur-[80px] -mr-20 -mt-20 group-hover:bg-brand-purple/20 transition-all" />
        
        <div className="flex justify-between items-start mb-10 relative z-10">
-          <div className="p-5 bg-brand-purple/10 rounded-2xl border border-brand-purple/20 text-brand-purple shadow-[0_0_30px_rgba(157,78,221,0.2)] group-hover:scale-110 transition-transform">
-             <Globe size={32} />
+          <div className="p-5 bg-brand-purple/10 rounded-2xl border border-brand-purple/20 text-brand-purple shadow-[0_0_30px_rgba(157,78,221,0.2)] group-hover:scale-110 transition-transform overflow-hidden">
+             {project.projectImage ? <img referrerPolicy="no-referrer" src={project.projectImage} className="w-full h-full object-cover" /> : <Globe size={32} />}
           </div>
           <div className="text-right">
              <p className="text-[9px] font-black uppercase text-white/20 tracking-widest mb-1">Resource Yield</p>
@@ -275,8 +384,8 @@ function ProjectMarketCard({ project, workerId, isApplied }: {
             Mission Profile
           </button>
           <button 
-            onClick={handleApply}
-            disabled={isApplied || applying}
+            onClick={onApply}
+            disabled={isApplied}
             className={cn(
               "flex-1 py-5 rounded-[2rem] text-[10px] font-black uppercase tracking-widest transition-all shadow-xl",
               isApplied 
@@ -284,12 +393,12 @@ function ProjectMarketCard({ project, workerId, isApplied }: {
                 : "bg-brand-neon text-black hover:shadow-[0_0_40px_rgba(0,209,255,0.4)]"
             )}
           >
-            {isApplied ? 'ENGAGED' : applying ? 'SYNCING...' : 'INITIATE'}
+            {isApplied ? 'ENGAGED' : 'INITIATE'}
           </button>
        </div>
 
        {showDetails && (
-         <ProjectDetailsModal project={project} onClose={() => setShowDetails(false)} onApply={handleApply} applied={isApplied} />
+         <ProjectDetailsModal project={project} onClose={() => setShowDetails(false)} onApply={onApply} applied={isApplied} />
        )}
     </div>
   );
@@ -313,7 +422,7 @@ function ProjectDetailsModal({ project, onClose, onApply, applied }: { project: 
           </div>
           <div>
             <h3 className="text-6xl font-black tracking-tighter uppercase leading-none">{project.title}</h3>
-            <p className="text-white/40 text-[12px] uppercase tracking-[0.6em] font-black mt-4">Operational Briefing &bull; Matrix v0.69</p>
+            <p className="text-white/40 text-[12px] uppercase tracking-[0.6em] font-black mt-4">Operational Briefing &bull; Skill Matrix Req</p>
           </div>
         </div>
 
@@ -327,20 +436,17 @@ function ProjectDetailsModal({ project, onClose, onApply, applied }: { project: 
            </div>
 
            <div className="grid grid-cols-3 gap-12 py-12 border-y border-white/5">
-              <div className="space-y-3 text-center md:text-left">
+              <div className="space-y-3">
                  <p className="text-[12px] font-black uppercase text-white/20 tracking-[0.3em]">Resource yield</p>
                  <p className="text-5xl font-mono font-black text-white tracking-tighter">₹{project.budget.toLocaleString()}</p>
-                 <p className="text-[10px] font-black text-brand-neon/60 tracking-widest">TRANSACTION SECURED</p>
               </div>
-              <div className="space-y-3 text-center md:text-left">
+              <div className="space-y-3">
                  <p className="text-[12px] font-black uppercase text-white/20 tracking-[0.3em]">Operational window</p>
                  <p className="text-5xl font-mono font-black text-white tracking-tighter">{project.deadline} Days</p>
-                 <p className="text-[10px] font-black text-brand-purple/60 tracking-widest">STRATEGIC HORIZON</p>
               </div>
-              <div className="space-y-3 text-center md:text-left">
-                 <p className="text-[12px] font-black uppercase text-white/20 tracking-[0.3em]">Protocol Sector</p>
-                 <p className="text-5xl font-mono font-black text-white tracking-tighter uppercase">{project.type}</p>
-                 <p className="text-[10px] font-black text-brand-neon/60 tracking-widest">HIGH RESONANCE</p>
+              <div className="space-y-3">
+                 <p className="text-[12px] font-black uppercase text-white/20 tracking-[0.3em]">Team Quota</p>
+                 <p className="text-5xl font-mono font-black text-white tracking-tighter">{project.maxParticipants || '∞'}</p>
               </div>
            </div>
 
@@ -355,7 +461,6 @@ function ProjectDetailsModal({ project, onClose, onApply, applied }: { project: 
               >
                 {applied ? 'CONTINUUM ACTIVE' : 'INITIALIZE ENGAGEMENT'}
               </button>
-              <button onClick={onClose} className="px-16 py-8 bg-white/5 border border-white/10 rounded-[2.5rem] font-black uppercase text-[10px] tracking-widest hover:bg-white/10 transition-all">Abort Briefing</button>
            </div>
         </div>
       </motion.div>
@@ -363,80 +468,130 @@ function ProjectDetailsModal({ project, onClose, onApply, applied }: { project: 
   );
 }
 
-function ApplicationStatusCard({ app, jobs, projects }: { 
-  app: Application; 
-  jobs: Job[]; 
+interface ApplicationStatusCardProps {
+  key?: any;
+  app: Application;
+  jobs: Job[];
   projects: Project[];
-  key?: string;
-}) {
+  submissions: Submission[];
+}
+
+function ApplicationStatusCard({ app, jobs, projects, submissions }: ApplicationStatusCardProps) {
   const target = app.targetType === 'job' 
     ? jobs.find(j => j.id === app.targetId) 
     : projects.find(p => p.id === app.targetId);
+
+  const [showSubmitModal, setShowSubmitModal] = useState(false);
 
   const statusColors = {
     'Pending': 'text-white/40 border-white/10 bg-white/5',
     'Reviewed': 'text-brand-purple border-brand-purple/20 bg-brand-purple/5',
     'Accepted': 'text-green-400 border-green-500/20 bg-green-500/5',
-    'Rejected': 'text-red-400 border-red-500/20 bg-red-500/5'
+    'Rejected': 'text-red-400 border-red-500/20 bg-red-500/5',
+    'Interview Scheduled': 'text-brand-neon border-brand-neon/20 bg-brand-neon/5'
   };
 
   if (!target) return null;
 
   return (
     <div className="glass p-10 rounded-[3.5rem] border-white/5 hover:border-white/10 transition-all group bg-gradient-to-br from-white/2 to-transparent">
-       <div className="flex flex-col md:flex-row md:items-center justify-between gap-8 mb-10">
+       <div className="flex flex-col md:flex-row md:items-center justify-between gap-8">
           <div className="flex items-center gap-8">
              <div className={cn(
                "w-20 h-20 rounded-[2.5rem] flex items-center justify-center shadow-2xl relative", 
                app.targetType === 'job' ? "bg-brand-neon/10 text-brand-neon border border-brand-neon/20" : "bg-brand-purple/10 text-brand-purple border border-brand-purple/20"
              )}>
                 {app.targetType === 'job' ? <Zap size={32} /> : <Globe size={32} />}
-                <div className="absolute -bottom-2 -right-2 w-8 h-8 rounded-full bg-brand-bg border border-white/10 flex items-center justify-center">
-                   <Activity size={12} className="text-white/40" />
-                </div>
              </div>
              <div>
                 <h5 className="font-black text-3xl tracking-tighter leading-none mb-3 uppercase">{target.title}</h5>
-                <div className="flex items-center gap-4">
-                   <span className="text-[10px] text-white/40 uppercase font-black tracking-widest px-3 py-1 bg-white/5 rounded-lg">{app.targetType} Protocol</span>
-                   <div className="w-1.5 h-1.5 bg-white/10 rounded-full" />
-                   <p className="text-[10px] text-white/20 uppercase font-black tracking-widest italic">Signal Comm: {new Date(app.appliedAt).toLocaleDateString()}</p>
-                </div>
+                <p className="text-[10px] text-white/20 uppercase font-black tracking-widest italic">{new Date(app.appliedAt).toLocaleDateString()}</p>
              </div>
           </div>
 
-          <div className="flex items-center gap-6 self-end md:self-center">
+          <div className="flex flex-wrap items-center gap-4">
+             {app.interview && app.status === 'Interview Scheduled' && (
+                 <div className="px-6 py-4 bg-brand-purple/10 border border-brand-purple/20 rounded-2xl flex items-center gap-4">
+                    <Calendar size={16} className="text-brand-purple" />
+                    <div>
+                        <p className="text-[8px] font-black uppercase text-white/40 tracking-widest">Interview Hub</p>
+                        <p className="text-xs font-bold">{app.interview.date} @ {app.interview.time}</p>
+                    </div>
+                    <a href={app.interview.link} target="_blank" rel="noopener noreferrer" className="p-2 bg-white/5 rounded-lg hover:bg-brand-neon hover:text-black transition-all">
+                        <ExternalLink size={14} />
+                    </a>
+                 </div>
+             )}
+             
+             {app.status === 'Accepted' && app.targetType === 'project' && (
+                 <button 
+                   onClick={() => setShowSubmitModal(true)}
+                   className="px-8 py-4 bg-brand-neon text-black rounded-2xl text-[9px] font-black uppercase tracking-widest flex items-center gap-2"
+                 >
+                    <Upload size={14} /> {submissions.length > 0 ? 'Submit Revision' : 'Submit Artifact'}
+                 </button>
+             )}
+
              <div className={cn("px-10 py-4 rounded-2xl border text-[10px] uppercase font-black tracking-[0.4em] flex items-center gap-4 shadow-inner", statusColors[app.status])}>
-                {app.status === 'Pending' && <Clock size={18} className="animate-pulse" />}
-                {app.status === 'Accepted' && <CheckCircle2 size={18} />}
                 {app.status}
              </div>
-             <button className="p-5 bg-white/5 hover:bg-white text-white/20 hover:text-black rounded-2xl transition-all border border-white/10 active:scale-90 shadow-2xl">
-                <ExternalLink size={24} />
-             </button>
           </div>
        </div>
 
-       {/* Neural Timeline */}
-       <div className="grid md:grid-cols-4 gap-4 pt-10 border-t border-white/5 relative">
-          <div className="absolute top-10 left-0 right-0 h-px bg-white/5 hidden md:block" />
-          
-          {[
-            { label: 'Signal Sent', date: app.appliedAt, active: true },
-            { label: 'Admin Review', date: app.status !== 'Pending' ? 'Complete' : 'Queued', active: app.status !== 'Pending' },
-            { label: 'Nexus Match', date: app.status === 'Accepted' ? 'Success' : 'Pending', active: app.status === 'Accepted' },
-            { label: 'Mission Start', date: 'Awaiting', active: false }
-          ].map((step, i) => (
-            <div key={step.label} className="relative pt-6">
-               <div className={cn(
-                 "absolute top-[-4px] left-0 w-2 h-2 rounded-full z-10 hidden md:block",
-                 step.active ? "bg-brand-neon shadow-[0_0_10px_rgba(0,209,255,0.8)]" : "bg-white/10"
-               )} />
-               <p className={cn("text-[9px] font-black uppercase tracking-widest mb-1", step.active ? "text-brand-neon" : "text-white/20")}>{step.label}</p>
-               <p className="text-[10px] font-mono text-white/40">{step.active ? step.date : '---'}</p>
-            </div>
-          ))}
-       </div>
+       {showSubmitModal && (
+           <SubmissionModal 
+             project={target as Project} 
+             workerId={app.applicantId} 
+             onClose={() => setShowSubmitModal(false)} 
+           />
+       )}
     </div>
   );
+}
+
+function SubmissionModal({ project, workerId, onClose }: { project: Project; workerId: string; onClose: () => void }) {
+    const [formData, setFormData] = useState({ message: '', link: '' });
+    const [loading, setLoading] = useState(false);
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setLoading(true);
+        try {
+            await addDoc(collection(db, 'submissions'), {
+                projectId: project.id,
+                userId: workerId,
+                message: formData.message,
+                links: formData.link ? [{ name: 'Project Link', url: formData.link }] : [],
+                files: [],
+                status: 'Pending',
+                submittedAt: new Date().toISOString()
+            });
+            onClose();
+        } catch (err) { console.error(err); }
+        finally { setLoading(false); }
+    };
+
+    return (
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="fixed inset-0 z-[200] flex items-center justify-center p-6 bg-black/90 backdrop-blur-3xl">
+             <div className="absolute inset-0" onClick={onClose} />
+             <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} className="glass p-12 rounded-[4rem] w-full max-w-xl border-white/20 relative">
+                <h3 className="text-3xl font-black mb-8 uppercase tracking-tighter">Submit Operation Artifacts</h3>
+                <form onSubmit={handleSubmit} className="space-y-6">
+                    <div className="space-y-2">
+                        <label className="text-[10px] uppercase font-black tracking-widest text-white/20 ml-1">Archive Message</label>
+                        <textarea required value={formData.message} onChange={e => setFormData({...formData, message: e.target.value})} className="w-full bg-white/5 border border-white/10 rounded-2xl p-5 text-sm font-medium outline-none focus:border-brand-neon transition-all resize-none" rows={4} />
+                    </div>
+                    <div className="space-y-2">
+                        <label className="text-[10px] uppercase font-black tracking-widest text-white/20 ml-1">Asset Link (GitHub/Drive)</label>
+                        <input value={formData.link} onChange={e => setFormData({...formData, link: e.target.value})} className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 text-sm font-bold outline-none focus:border-brand-neon transition-all" />
+                    </div>
+                    <div className="flex gap-4 pt-4">
+                        <button type="submit" disabled={loading} className="flex-1 py-5 bg-brand-neon text-black rounded-3xl text-[10px] font-black uppercase tracking-widest shadow-2xl flex items-center justify-center gap-2">
+                            <Send size={16} /> {loading ? 'TRANSMITTING...' : 'SYNC ARTIFACTS'}
+                        </button>
+                    </div>
+                </form>
+             </motion.div>
+        </motion.div>
+    );
 }

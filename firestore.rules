@@ -8,7 +8,10 @@ service cloud.firestore {
 
     // --- Helpers ---
     function isSignedIn() { return request.auth != null; }
-    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isVerified() { 
+       return isSignedIn() && 
+              (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'google.com'); 
+    }
     function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
     
     // Hardcoded Admin for Bootstrap
@@ -19,6 +22,7 @@ service cloud.firestore {
     // Role check from DB (Admin check)
     function hasRole(role) {
       return isSignedIn() && 
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
     }
 
@@ -46,7 +50,7 @@ service cloud.firestore {
       allow update: if isOwner(userId) && (
         (incoming().diff(existing()).affectedKeys().hasOnly([
            'name', 'skills', 'interests', 'experience', 'about', 'age', 'profilePic', 
-           'headline', 'tagline', 'linkedinUrl', 'activeMissions', 'reputation'
+           'headline', 'tagline', 'linkedinUrl', 'activeMissions', 'reputation', 'workExperience', 'education'
         ]) && incoming().role == existing().role) ||
         isAdmin()
       );
@@ -103,9 +107,9 @@ service cloud.firestore {
       allow update: if isVerified() && (
         (existing().clientId == request.auth.uid && 
          existing().adminStatus == 'Submitted' &&
-         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'budget', 'deadline', 'type'])) ||
+         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'budget', 'deadline', 'type', 'maxParticipants', 'projectImage', 'skillsRequired'])) ||
         (isAdmin() && 
-         incoming().diff(existing()).affectedKeys().hasOnly(['adminStatus', 'status', 'assignedTo', 'paymentStatus', 'id', 'clientId', 'createdAt', 'description', 'title', 'budget', 'deadline', 'type'])) // Loosened for admin
+         incoming().diff(existing()).affectedKeys().hasOnly(['adminStatus', 'status', 'assignedTo', 'paymentStatus', 'id', 'clientId', 'createdAt', 'description', 'title', 'budget', 'deadline', 'type', 'maxParticipants', 'projectImage', 'skillsRequired']))
       );
 
       allow delete: if isAdmin();
@@ -139,10 +143,26 @@ service cloud.firestore {
         isAdmin() ||
         (existing().targetType == 'project' && 
          get(/databases/$(database)/documents/projects/$(existing().targetId)).data.clientId == request.auth.uid &&
-         incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+         incoming().diff(existing()).affectedKeys().hasOnly(['status'])) ||
+        // Worker accepting interview
+        (existing().applicantId == request.auth.uid && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'interview']))
       );
 
       allow delete: if isVerified() && (existing().applicantId == request.auth.uid || isAdmin());
+    }
+
+    // --- Submissions ---
+    match /submissions/{submissionId} {
+      allow read, list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data.clientId == request.auth.uid
+      );
+      
+      allow create: if isVerified() && incoming().userId == request.auth.uid;
+      allow update: if isVerified() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow delete: if isAdmin();
     }
 
     // --- Notifications ---

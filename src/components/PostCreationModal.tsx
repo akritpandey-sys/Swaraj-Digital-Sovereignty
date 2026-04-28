@@ -89,7 +89,7 @@ export default function PostCreationModal({ profile, onClose }: { profile: UserP
     
     setIsSubmitting(true);
     try {
-      const postData: Omit<Post, 'id'> = {
+      const postData: any = {
         userId: profile.uid,
         authorName: profile.name || 'Anonymous Intelligence',
         authorPhoto: profile.profilePic || null,
@@ -97,32 +97,39 @@ export default function PostCreationModal({ profile, onClose }: { profile: UserP
         title: title.trim() || null,
         caption: caption.trim(),
         hashtags: hashtags.split(/[,\s]+/).filter(t => t.length > 0).map(t => t.replace('#', '')),
-        category,
-        tags,
-        visibility,
+        category: category || 'General',
+        tags: tags || [],
+        visibility: visibility || 'Public',
         status: finalStatus,
         scheduledAt: scheduledAt || null,
-        mediaUrl: mediaUrl.trim() || null,
-        mediaType,
-        coverImage: coverImage.trim() || null,
+        mediaUrl: mediaUrl ? (mediaUrl.trim() || null) : null,
+        mediaType: mediaType || 'image',
+        coverImage: coverImage ? (coverImage.trim() || null) : null,
         likes: [],
         views: 0,
         createdAt: new Date().toISOString(),
         // Extra data
-        actionType: postType === 'Action' ? actionType : null,
-        ctaLabel: postType === 'Action' ? ctaLabel : null,
-        ctaLink: postType === 'Action' ? ctaLink : null,
+        actionType: postType === 'Action' ? (actionType || 'Collaboration') : null,
+        ctaLabel: postType === 'Action' ? (ctaLabel || null) : null,
+        ctaLink: postType === 'Action' ? (ctaLink || null) : null,
         knowledgeData: postType === 'Knowledge' ? {
-          topic: knowledgeTopic,
-          keyPoints: knowledgePoints.filter(p => p.trim()),
-          summary: knowledgeSummary
+          topic: knowledgeTopic || '',
+          keyPoints: (knowledgePoints || []).filter(p => p && p.trim()),
+          summary: knowledgeSummary || ''
         } : null,
         opportunityData: postType === 'Opportunity' ? {
-          title: oppTitle,
-          earningPotential: oppEarning,
-          steps: oppSteps.filter(s => s.trim())
+          title: oppTitle || '',
+          earningPotential: oppEarning || '',
+          steps: (oppSteps || []).filter(s => s && s.trim())
         } : null
       };
+
+      // Sanitize: ensure no undefined values reach Firestore
+      Object.keys(postData).forEach(key => {
+        if (postData[key] === undefined) {
+          postData[key] = null;
+        }
+      });
 
       await addDoc(collection(db, 'posts'), postData);
       onClose();

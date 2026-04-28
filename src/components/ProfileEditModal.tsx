@@ -16,9 +16,25 @@ export default function ProfileEditModal({ profile, onClose }: { profile: UserPr
     linkedinUrl: profile.linkedinUrl || '',
     workExperience: profile.workExperience || [],
     education: profile.education || [],
-    skills: profile.skills || []
+    skills: profile.skills || [],
+    skillGenome: profile.skillGenome || []
   });
+  const [newSkill, setNewSkill] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+
+  // Skill Genome handlers
+  const addGenomeNode = () => setFormData(p => ({
+    ...p,
+    skillGenome: [...(p.skillGenome || []), { name: '', level: 50, category: 'Tech' }]
+  }));
+  const updateGenomeNode = (index: number, updates: any) => setFormData(p => ({
+    ...p,
+    skillGenome: (p.skillGenome || []).map((n, i) => i === index ? { ...n, ...updates } : n)
+  }));
+  const removeGenomeNode = (index: number) => setFormData(p => ({
+    ...p,
+    skillGenome: (p.skillGenome || []).filter((_, i) => i !== index)
+  }));
 
   // Experience handlers
   const addExp = () => setFormData(p => ({
@@ -141,6 +157,83 @@ export default function ProfileEditModal({ profile, onClose }: { profile: UserPr
                             <input placeholder="Protocol / School" value={edu.school} onChange={e => updateEdu(edu.id, { school: e.target.value })} className="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-xs font-bold" />
                             <input placeholder="Specialization / Course" value={edu.course} onChange={e => updateEdu(edu.id, { course: e.target.value })} className="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-xs font-bold" />
                             <input placeholder="Year" value={edu.year} onChange={e => updateEdu(edu.id, { year: e.target.value })} className="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-xs font-bold" />
+                         </div>
+                      </div>
+                   ))}
+                </div>
+             </section>
+
+             {/* Skills Section */}
+             <section className="space-y-8">
+                <div className="flex items-center justify-between">
+                   <h3 className="text-xl font-black flex items-center gap-4 text-brand-neon tracking-tighter"><Trash2 size={20} className="text-brand-purple" /> APTITUDE TAGS</h3>
+                   <div className="flex gap-4">
+                      <input 
+                        value={newSkill} 
+                        onChange={e => setNewSkill(e.target.value)}
+                        onKeyDown={e => {
+                            if (e.key === 'Enter' && newSkill.trim()) {
+                                setFormData(p => ({ ...p, skills: [...p.skills, newSkill.trim()] }));
+                                setNewSkill('');
+                            }
+                        }}
+                        placeholder="Add skill tag..." 
+                        className="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-xs font-bold w-40 outline-none focus:border-brand-neon" 
+                      />
+                      <button 
+                        onClick={() => {
+                            if (newSkill.trim()) {
+                                setFormData(p => ({ ...p, skills: [...p.skills, newSkill.trim()] }));
+                                setNewSkill('');
+                            }
+                        }}
+                        className="p-2 bg-brand-neon text-black rounded-xl"
+                      >
+                        <Plus size={16} />
+                      </button>
+                   </div>
+                </div>
+                <div className="flex flex-wrap gap-3">
+                   {formData.skills.map((skill, index) => (
+                      <div key={index} className="flex items-center gap-2 px-4 py-2 bg-white/5 border border-white/10 rounded-xl group hover:border-red-500/30 transition-all">
+                         <span className="text-[10px] uppercase font-black tracking-widest">{skill}</span>
+                         <button onClick={() => setFormData(p => ({ ...p, skills: p.skills.filter((_, i) => i !== index) }))} className="text-white/20 hover:text-red-400">
+                            <X size={12} />
+                         </button>
+                      </div>
+                   ))}
+                </div>
+             </section>
+
+             {/* Skill Genome Section */}
+             <section className="space-y-8">
+                <div className="flex items-center justify-between">
+                   <h3 className="text-xl font-black flex items-center gap-4 text-brand-purple tracking-tighter"><Save size={20} className="text-brand-neon" /> NEURAL GENOME</h3>
+                   <button onClick={addGenomeNode} className="px-5 py-2 bg-brand-neon text-black rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center gap-2 hover:scale-105 transition-transform"><Plus size={14} /> Add Skill Vector</button>
+                </div>
+                <div className="grid gap-6">
+                   {formData.skillGenome.map((node, i) => (
+                      <div key={i} className="p-8 bg-white/5 border border-white/5 rounded-[2.5rem] flex flex-col md:flex-row gap-8 relative group">
+                         <button onClick={() => removeGenomeNode(i)} className="absolute top-6 right-6 opacity-0 group-hover:opacity-100 p-2 text-white/20 hover:text-red-400 transition-all"><Trash2 size={16} /></button>
+                         <div className="flex-1 space-y-4">
+                            <label className="text-[9px] font-black tracking-widest text-white/20 uppercase">Skill Identity</label>
+                            <input value={node.name} onChange={e => updateGenomeNode(i, { name: e.target.value })} placeholder="v.0 - Skill Name" className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-xs font-bold outline-none focus:border-brand-neon" />
+                         </div>
+                         <div className="w-40 space-y-4">
+                            <label className="text-[9px] font-black tracking-widest text-white/20 uppercase">Category</label>
+                            <select value={node.category} onChange={e => updateGenomeNode(i, { category: e.target.value as any })} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-xs font-black outline-none appearance-none">
+                               <option value="Tech">Tech</option>
+                               <option value="Business">Business</option>
+                               <option value="Creative">Creative</option>
+                               <option value="Special">Special</option>
+                            </select>
+                         </div>
+                         <div className="flex-1 space-y-4">
+                            <div className="flex justify-between items-center px-1">
+                                <label className="text-[9px] font-black tracking-widest text-white/20 uppercase">Aptitude level</label>
+                                <span className="text-[10px] font-mono font-black text-brand-neon">{node.level}%</span>
+                            </div>
+                            <input type="range" value={node.level} onChange={e => updateGenomeNode(i, { level: parseInt(e.target.value) })} className="w-full accent-brand-neon bg-white/5 h-2 rounded-lg appearance-none cursor-pointer" />
                          </div>
                       </div>
                    ))}
